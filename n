@@ -1,0 +1,191 @@
+import type { NextAuthOptions } from "next-auth";
+import GoogleProvider from "next-auth/providers/google";
+
+const ownerEmail = (process.env.OWNER_EMAIL ?? "").trim().toLowerCase();
+
+export const authOptions: NextAuthOptions = {
+  providers: [
+    GoogleProvider({
+      clientId: process.env.GOOGLE_CLIENT_ID ?? "",
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? ""
+    })
+  ],
+  secret: process.env.NEXTAUTH_SECRET,
+  session: { strategy: "jwt" },
+  pages: { signIn: "/" },
+  callbacks: {
+    async signIn({ user, account, profile }) {
+      // Require Google's verified-email claim and an exact server-side email match.
+      const email = user.email?.trim().toLowerCase();
+      const googleProfile = profile as { email_verified?: boolean } | undefined;
+      return account?.provider === "google" &&
+        googleProfile?.email_verified === true &&
+        !!email &&
+        !!ownerEmail &&
+        email === ownerEmail;
+    },
+    async session({ session, token }) {
+      if (session.user && token.email) {
+        session.user.email = String(token.email);
+      }
+      return session;
+    }
+  }
+};
+
+import { withAuth } from "next-auth/middleware";
+
+export default withAuth({
+  pages: { signIn: "/" },
+  callbacks: {
+    authorized: ({ token }) => {
+      const email = token?.email?.toString().trim().toLowerCase();
+      const owner = process.env.OWNER_EMAIL?.trim().toLowerCase();
+      return !!token && !!email && !!owner && email === owner;
+    }
+  }
+});
+
+export const config = {
+  matcher: ["/dashboard/:path*", "/api/chat"]
+};
+
+/// <reference types="next" />
+/// <reference types="next/image-types/global" />
+
+// NOTE: This file should not be edited
+
+/** @type {import('next').NextConfig} */
+const nextConfig = {
+  poweredByHeader: false,
+  reactStrictMode: true
+};
+export default nextConfig;
+
+{
+  "name": "grok-infinite-ai",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "next": "14.2.30",
+    "next-auth": "4.24.11",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "lucide-react": "^0.468.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "typescript": "^5.7.2"
+  }
+}
+# GROK INFINITE AI
+
+A private Next.js AI chat dashboard with Google sign-in and a server-side owner allowlist.
+
+## Requirements
+
+- Node.js 20+
+- A GitHub account and Vercel account
+- Google OAuth credentials from Google Cloud Console
+- An OpenAI API key for AI responses
+
+## Run locally on macOS
+
+1. Install Node.js 20 LTS from https://nodejs.org if it is not installed.
+2. Open Terminal and move into this project folder.
+3. Install packages:
+
+   ```bash
+   npm install
+   ```
+
+4. Copy `.env.example` to `.env.local` and fill in the values:
+
+   ```bash
+   cp .env.example .env.local
+   ```
+
+5. Generate a secret:
+
+   ```bash
+   openssl rand -base64 32
+   ```
+
+   Paste the result into `NEXTAUTH_SECRET`.
+
+6. Start the development server:
+
+   ```bash
+   npm run dev
+   ```
+
+7. Visit http://localhost:3000
+
+## Google OAuth setup
+
+1. Open https://console.cloud.google.com/
+2. Create or select a Google Cloud project.
+3. Configure the OAuth consent screen. For a personal project, choose External and add your own Google account as a test user if the app remains in Testing.
+4. Create an OAuth Client ID of type **Web application**.
+5. Add this Authorized JavaScript origin:
+   `http://localhost:3000`
+6. Add this Authorized redirect URI:
+   `http://localhost:3000/api/auth/callback/google`
+7. Copy the client ID and client secret into `.env.local`.
+
+For production, add your Vercel domain to the authorized origins and:
+`https://YOUR-PROJECT.vercel.app/api/auth/callback/google`
+
+## Deploy to Vercel
+
+1. Push this project to a GitHub repository.
+2. In Vercel, choose **Add New → Project** and import the repository.
+3. In Project Settings → Environment Variables, add:
+   - `GOOGLE_CLIENT_ID`
+   - `GOOGLE_CLIENT_SECRET`
+   - `NEXTAUTH_SECRET` (use a new strong random value)
+   - `NEXTAUTH_URL` (your production URL, e.g. `https://your-project.vercel.app`)
+   - `OWNER_EMAIL` (`iljazaliu88@gmail.com`)
+   - `OPENAI_API_KEY`
+   - `OPENAI_MODEL` (`gpt-4o-mini`, or a model enabled for your API account)
+4. In Google Cloud OAuth settings, add your production domain as an authorized JavaScript origin and the production callback URL shown above as an authorized redirect URI.
+5. Redeploy after setting environment variables.
+
+## Security notes
+
+- The owner email is checked in the NextAuth sign-in callback and again in middleware / the chat API.
+- The OpenAI API key is only read on the server. Never prefix it with `NEXT_PUBLIC_` or commit `.env.local`.
+- Keep Google OAuth client secrets and `NEXTAUTH_SECRET` private.
+- The Google OAuth app may remain in Testing and have your account listed as a test user; that is enough for a private owner-only setup.
+- This starter does not store chat history in a database. Messages live in the browser session and are lost when the page is refreshed.
+- Add rate limiting and usage monitoring before opening the AI endpoint to a wider audience.
+
+{
+  "compilerOptions": {
+    "target": "es5",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "preserve",
+    "incremental": true,
+    "plugins": [{ "name": "next" }],
+    "paths": { "@/*": ["./*"] }
+  },
+  "include": ["next-env.d.ts", ".next/types/**/*.ts", "**/*.ts", "**/*.tsx"],
+  "exclude": ["node_modules"]
+}
